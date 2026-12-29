@@ -1,40 +1,103 @@
-var should = require('chai').should();
-var assert = require('chai').assert;
-var colors = require('colors');
-var apiKey = process.env.MOVIEDB_API_KEY || process.env.npm_config_key;
-var api;
+'use strict';
 
-/**
- * checks for missing API key
- *
- * the proper way to run the test
- *
- * 		npm test --key='{your api key}'
- *
- * @param  {[type]} !apiKey ||            apiKey.length [description]
- * @return {[type]}         [description]
- */
-if (!apiKey || apiKey.length === 0) {
-	console.log('You have not provided the API key'.red);
-	console.log('	Running tests:'.cyan);
-	console.log('	npm test --key="{your api key}"'.cyan);
-	throw new Error('Missing API key, please `run npm test --key="{your api key}"`');
-}
+const assert = require('assert');
+const http = require('http');
+const createClient = require('../index.js');
 
-api = require('../index.js')(apiKey);
+describe('moviedb (mocked)', function () {
+  let server;
+  let baseUrl;
+  let lastRequest;
 
-describe('moviedb', function() {
+  before(function (done) {
+    server = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => { body += chunk; });
+      req.on('end', () => {
+        lastRequest = { method: req.method, url: req.url, headers: req.headers, body };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        if (req.url.startsWith('/3/search/movie')) {
+          res.end(JSON.stringify({ results: [{ title: 'Zoolander' }] }));
+        } else if (req.url.startsWith('/3/authentication/token/new')) {
+          res.end(JSON.stringify({ success: true, request_token: 'token-123' }));
+        } else if (req.url.startsWith('/3/authentication/session/new')) {
+          res.end(JSON.stringify({ success: true, session_id: 'session-123' }));
+        } else {
+          res.end(JSON.stringify({ id: 666, title: 'Mock movie' }));
+        }
+      });
+    });
+    server.listen(0, '127.0.0.1', () => {
+      baseUrl = 'http://127.0.0.1:' + server.address().port + '/3/';
+      done();
+    });
+  });
 
-	this.timeout(10000);
+  after(function (done) {
+    server.close(done);
+  });
 
-	// basic movie search
-	it('should search for Zoolander', function(done) {
-		api.searchMovie({query: 'Zoolander' }).then(function(res){
-			res.body.should.be.an('object');
-			res.body.should.have.property('results');
-			res.body.results.should.be.an('array');
-			done();
-		});
-	});
+  it('throws without an api key', function () {
+    assert.throws(() => createClient(), /Bad api key/);
+  });
 
+  it('searches movies with the api key in the query', async function () {
+    const api = createClient('test-key', baseUrl);
+    const res = await api.searchMovie({ query: 'Zoolander' });
+    assert.deepStrictEqual(res.body.results, [{ title: 'Zoolander' }]);
+    const url = new URL(lastRequest.url, 'http://localhost');
+    assert.strictEqual(url.pathname, '/3/search/movie');
+    assert.strictEqual(url.searchParams.get('api_key'), 'test-key');
+    assert.strictEqual(url.searchParams.get('query'), 'Zoolander');
+    assert.strictEqual(url.searchParams.get('session_id'), null);
+  });
+
+  it('puts the id in the path, not the query', async function () {
+    const api = createClient('test-key', baseUrl);
+    const res = await api.movieInfo({ id: 666 });
+    assert.strictEqual(res.body.title, 'Mock movie');
+    const url = new URL(lastRequest.url, 'http://localhost');
+    assert.strictEqual(url.pathname, '/3/movie/666');
+    assert.strictEqual(url.searchParams.get('id'), null);
+  });
+
+  it('supports callbacks alongside promises', function (done) {
+    const api = createClient('test-key', baseUrl);
+    api.movieInfo({ id: 666 }, (err, res) => {
+      try {
+        assert.ifError(err);
+        assert.strictEqual(res.body.id, 666);
+        done();
+      } catch (e) {
+        done(e);
+      }
+    });
+  });
+
+  it('keeps api keys separate between clients', async function () {
+    const a = createClient('key-a', baseUrl);
+    const b = createClient('key-b', baseUrl);
+    await a.movieInfo({ id: 1 });
+    assert.match(lastRequest.url, /api_key=key-a/);
+    await b.movieInfo({ id: 1 });
+    assert.match(lastRequest.url, /api_key=key-b/);
+  });
+
+  it('runs the request token and session flow', async function () {
+    const api = createClient('test-key', baseUrl);
+    await new Promise((resolve, reject) => api.requestToken((err) => (err ? reject(err) : resolve())));
+    await new Promise((resolve, reject) => api.session((err) => (err ? reject(err) : resolve())));
+    await api.movieInfo({ id: 1 });
+    assert.match(lastRequest.url, /session_id=session-123/);
+  });
+});
+
+describe('moviedb (live)', function () {
+  const apiKey = process.env.MOVIEDB_API_KEY;
+  it('searches for Zoolander against the real API', async function () {
+    if (!apiKey) this.skip();
+    const api = createClient(apiKey);
+    const res = await api.searchMovie({ query: 'Zoolander' });
+    assert.ok(Array.isArray(res.body.results));
+  });
 });

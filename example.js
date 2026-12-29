@@ -1,33 +1,19 @@
-var tmdb = require('./lib/moviedb')('dc4940972c268b026150cf7be6f01d11');
+'use strict';
 
-tmdb.movieInfo({id: 11})
-  .then(function(res){
-    console.log('--------','popular');
+// Set MOVIEDB_API_KEY in your environment before running this example.
+// Never commit a real API key.
+const apiKey = process.env.MOVIEDB_API_KEY;
+if (!apiKey) {
+  console.error('Set MOVIEDB_API_KEY to your themoviedb.org API key first.');
+  process.exit(1);
+}
+
+const tmdb = require('./lib/moviedb')(apiKey);
+
+tmdb.movieInfo({ id: 11 })
+  .then(function (res) {
     console.log(JSON.stringify(res.body));
   })
-  .catch(function(error) {
-    console.log(error)
+  .catch(function (error) {
+    console.log(error);
   });
-  
-// tmdb.miscPopularMovies({}).then(function(res){
-//   console.log('--------','ninja');
-//   console.log(JSON.stringify(res.body));
-// })
-// .catch(function(error) {
-//   console.log(error)
-// });
-
-// tmdb.searchMovie({ query: 'Alien' }).then((res) => {
-//   console.log(res.body);
-// })
-// .catch(function(error) {
-//   console.log(error)
-// });
-
-
-// tmdb.movieInfo({ id: 666}).then((res) => {
-//   console.log(res.body);
-// })
-// .catch(function(error) {
-//   console.log(error)
-// });
