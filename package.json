@@ -1,7 +1,7 @@
 {
   "name": "themoviedb-api-client",
   "description": "Library for interacting with themoviedb.com API",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "scripts": {
     "test": "mocha --reporter spec"
   },
@@ -26,14 +26,14 @@
   "author": "Venkat Reddy",
   "dependencies": {
     "debug": "^4.4.3",
-    "execution-time": "^1.4.1",
+    "execution-time": "^1.4.2",
     "superagent": "^10.4.2"
   },
   "devDependencies": {
     "mocha": "^12.0.3"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "files": [
     "index.js",

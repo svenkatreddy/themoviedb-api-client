@@ -86,15 +86,29 @@ describe('moviedb (mocked)', function () {
   it('runs the request token and session flow', async function () {
     const api = createClient('test-key', baseUrl);
     await new Promise((resolve, reject) => api.requestToken((err) => (err ? reject(err) : resolve())));
+    let url = new URL(lastRequest.url, 'http://localhost');
+    assert.strictEqual(url.pathname, '/3/authentication/token/new');
+    assert.strictEqual(url.searchParams.get('api_key'), 'test-key');
     await new Promise((resolve, reject) => api.session((err) => (err ? reject(err) : resolve())));
+    url = new URL(lastRequest.url, 'http://localhost');
+    assert.strictEqual(url.pathname, '/3/authentication/session/new');
+    assert.strictEqual(url.searchParams.get('api_key'), 'test-key');
+    assert.strictEqual(url.searchParams.get('request_token'), 'token-123');
     await api.movieInfo({ id: 1 });
     assert.match(lastRequest.url, /session_id=session-123/);
+  });
+
+  it('errors when session is called before requestToken', async function () {
+    const api = createClient('test-key', baseUrl);
+    const err = await new Promise((resolve) => api.session((e) => resolve(e)));
+    assert.match(err.message, /Call requestToken before session/);
   });
 });
 
 describe('moviedb (live)', function () {
   const apiKey = process.env.MOVIEDB_API_KEY;
   it('searches for Zoolander against the real API', async function () {
+    this.timeout(10000);
     if (!apiKey) this.skip();
     const api = createClient(apiKey);
     const res = await api.searchMovie({ query: 'Zoolander' });
